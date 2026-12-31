@@ -1121,6 +1121,34 @@ class GLTFTextureBasisUExtension {
   }
 }
 
+// Workers have no HTMLImageElement. Probe the same one-pixel samples with
+// ImageBitmap so optional extensions can still fall back to PNG or JPEG.
+async function detectImageSupport(uri) {
+  if (typeof Image !== 'undefined') {
+    return new Promise(function (resolve) {
+      const image = new Image()
+      image.onload = image.onerror = function () {
+        resolve(image.height === 1)
+      }
+      image.src = uri
+    })
+  }
+
+  if (typeof createImageBitmap === 'undefined') return false
+
+  try {
+    const [header, data] = uri.split(',')
+    const type = header.slice(5, header.indexOf(';'))
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    const bitmap = await createImageBitmap(new Blob([bytes], { type }))
+    const supported = bitmap.height === 1
+    bitmap.close()
+    return supported
+  } catch {
+    return false
+  }
+}
+
 /**
  * WebP Texture Extension
  *
@@ -1167,17 +1195,10 @@ class GLTFTextureWebPExtension {
 
   detectSupport() {
     if (!this.isSupported) {
-      this.isSupported = new Promise(function (resolve) {
-        const image = new Image()
-
-        // Lossy test image. Support for lossy images doesn't guarantee support for all
-        // WebP images, unfortunately.
-        image.src = 'data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA'
-
-        image.onload = image.onerror = function () {
-          resolve(image.height === 1)
-        }
-      })
+      // Lossy sample. Other encodings may have different support.
+      this.isSupported = detectImageSupport(
+        'data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA',
+      )
     }
 
     return this.isSupported
@@ -1230,16 +1251,10 @@ class GLTFTextureAVIFExtension {
 
   detectSupport() {
     if (!this.isSupported) {
-      this.isSupported = new Promise(function (resolve) {
-        const image = new Image()
-
-        // Lossy test image.
-        image.src =
-          'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAABEAAABAAEAAAABAAABGgAAABcAAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAEAAAABAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQAMAAAAABNjb2xybmNseAACAAIABoAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAAB9tZGF0EgAKCBgABogQEDQgMgkQAAAAB8dSLfI='
-        image.onload = image.onerror = function () {
-          resolve(image.height === 1)
-        }
-      })
+      // Lossy sample. Other encodings may have different support.
+      this.isSupported = detectImageSupport(
+        'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAABEAAABAAEAAAABAAABGgAAABcAAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAEAAAABAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQAMAAAAABNjb2xybmNseAACAAIABoAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAAB9tZGF0EgAKCBgABogQEDQgMgkQAAAAB8dSLfI=',
+      )
     }
 
     return this.isSupported
